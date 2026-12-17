@@ -54,15 +54,25 @@
 
 <script>
 const params = new URLSearchParams(location.search);
+const mode = params.get('mode') || 'verify';
 const gasUrl = params.get('gasUrl') || '';
 const logId = params.get('logId') || '';
 const shipDate = params.get('shipDate') || '';
+const caseId = params.get('caseId') || '';
+const caseName = params.get('caseName') || '';
 const msgEl = document.getElementById('msg');
 
-document.getElementById('info').innerHTML =
-  `<strong>対象ID：</strong>${logId || '未指定'}<br>` +
-  `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
-  `実物伝票のバーコードをカメラにかざしてください。`;
+if (mode === 'reg') {
+  document.getElementById('info').innerHTML =
+    `<strong>登録案件：</strong>${caseName || '未指定'}<br>` +
+    `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
+    `実物伝票のバーコードをカメラにかざしてください。`;
+} else {
+  document.getElementById('info').innerHTML =
+    `<strong>対象ID：</strong>${logId || '未指定'}<br>` +
+    `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
+    `実物伝票のバーコードをカメラにかざしてください。`;
+}
 
 let scanner = null;
 let scanned = false;
@@ -78,21 +88,17 @@ async function handleDetected(rawText) {
     clearInterval(detectTimer);
     detectTimer = null;
   }
-  msgEl.textContent = `読取完了：${code}\n照合画面へ移動中...`;
+  msgEl.textContent = `読取完了：${code}\n移動中...`;
   try {
     if (scanner) await scanner.stop();
   } catch (e) {}
 
-  if (!gasUrl || !logId) {
-    msgEl.textContent = `読取完了：${code}\n（gasUrl または logId が未指定のため遷移しません）`;
+  if (!gasUrl || (mode !== 'reg' && !logId)) {
+    msgEl.textContent = `読取完了：${code}\n（遷移に必要なパラメータが不足しています）`;
     return;
   }
 
-  const mode = params.get('mode') || 'verify';
-  const caseId = params.get('caseId') || '';
-  const caseName = params.get('caseName') || '';
   const url = new URL(gasUrl);
-
   if (mode === 'reg') {
     url.searchParams.set('view', 'app');
     url.searchParams.set('tab', 'reg');
