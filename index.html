@@ -38,9 +38,10 @@
     }
     .msg {
       margin-top: 12px;
-      font-size: 14px;
+      font-size: 13px;
       color: #444;
       white-space: pre-wrap;
+      word-break: break-all;
     }
   </style>
 </head>
@@ -48,7 +49,7 @@
   <div class="box">
     <div id="info" class="info">カメラを起動しています...</div>
     <div id="reader"></div>
-    <div id="msg" class="msg"></div>
+    <div id="msg" class="msg">スキャン待機中...</div>
   </div>
 
 <script>
@@ -56,6 +57,7 @@ const params = new URLSearchParams(location.search);
 const gasUrl = params.get('gasUrl') || '';
 const logId = params.get('logId') || '';
 const shipDate = params.get('shipDate') || '';
+const msgEl = document.getElementById('msg');
 
 document.getElementById('info').innerHTML =
   `<strong>対象ID：</strong>${logId || '未指定'}<br>` +
@@ -64,46 +66,83 @@ document.getElementById('info').innerHTML =
 
 let scanner = null;
 let scanned = false;
+let detector = null;
+let detectTimer = null;
 
-async function initScanner() {
+async function handleDetected(rawText) {
+  if (scanned) return;
+  const code = String(rawText || '').trim();
+  if (!code) return;
+  scanned = true;
+  if (detectTimer) {
+    clearInterval(detectTimer);
+    detectTimer = null;
+  }
+  msgEl.textContent = `読取完了：${code}\n照合画面へ移動中...`;
+  try {
+    if (scanner) await scanner.stop();
+  } catch (e) {}
+
   if (!gasUrl || !logId) {
-    document.getElementById('msg').textContent = '起動元URLまたは対象IDが不足しています。';
+    msgEl.textContent = `読取完了：${code}\n（gasUrl または logId が未指定のため遷移しません）`;
+    return;
+  }
+
+  const url = new URL(gasUrl);
+  url.searchParams.set('view', 'quick');
+  url.searchParams.set('logId', logId);
+  if (shipDate) url.searchParams.set('shipDate', shipDate);
+  url.searchParams.set('actualCode', code);
+  location.href = url.toString();
+}
+
+function startNativeDetectorLoop() {
+  if (!('BarcodeDetector' in window)) {
+    msgEl.textContent = 'スキャン待機中（Html5Qrcodeモード）...';
     return;
   }
   try {
-    scanner = new Html5Qrcode('reader', {
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.CODE_128,
-        Html5QrcodeSupportedFormats.CODE_39,
-        Html5QrcodeSupportedFormats.ITF,
-        Html5QrcodeSupportedFormats.EAN_13,
-        Html5QrcodeSupportedFormats.QR_CODE
-      ],
-      verbose: false
+    detector = new BarcodeDetector({
+      formats: ['code_128', 'code_39', 'codabar', 'itf', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code']
     });
+    msgEl.textContent = 'スキャン待機中（BarcodeDetector + Html5Qrcode）...';
+    detectTimer = setInterval(async () => {
+      if (scanned || !detector) return;
+      const video = document.querySelector('#reader video');
+      if (!video || video.readyState < 2) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes && codes.length > 0 && codes[0].rawValue) {
+          await handleDetected(codes[0].rawValue);
+        }
+      } catch (e) {}
+    }, 250);
+  } catch (err) {
+    msgEl.textContent = 'スキャン待機中（Html5Qrcodeモード）...';
+  }
+}
 
+async function initScanner() {
+  try {
+    scanner = new Html5Qrcode('reader', { verbose: false });
     await scanner.start(
       { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 280, height: 120 } },
-      async (decodedText) => {
-        if (scanned) return;
-        const code = String(decodedText || '').trim();
-        if (!code) return;
-        scanned = true;
-        document.getElementById('msg').textContent = `読取完了：${code}\n照合画面へ移動中...`;
-        try { await scanner.stop(); } catch (e) {}
-
-        const url = new URL(gasUrl);
-        url.searchParams.set('view', 'quick');
-        url.searchParams.set('logId', logId);
-        if (shipDate) url.searchParams.set('shipDate', shipDate);
-        url.searchParams.set('actualCode', code);
-        location.href = url.toString();
+      {
+        fps: 15,
+        qrbox: (viewfinderWidth, viewfinderHeight) => {
+          const w = Math.floor(viewfinderWidth * 0.88);
+          const h = Math.max(120, Math.floor(viewfinderHeight * 0.35));
+          return { width: w, height: h };
+        }
+      },
+      (decodedText) => {
+        handleDetected(decodedText);
       },
       () => {}
     );
+    startNativeDetectorLoop();
   } catch (err) {
-    document.getElementById('msg').textContent =
+    msgEl.textContent =
       'カメラを起動できませんでした：' + (err && (err.name || err.message) ? `${err.name} ${err.message}` : String(err));
   }
 }
