@@ -88,11 +88,24 @@ async function handleDetected(rawText) {
     return;
   }
 
+  const mode = params.get('mode') || 'verify';
+  const caseId = params.get('caseId') || '';
+  const caseName = params.get('caseName') || '';
   const url = new URL(gasUrl);
-  url.searchParams.set('view', 'quick');
-  url.searchParams.set('logId', logId);
-  if (shipDate) url.searchParams.set('shipDate', shipDate);
-  url.searchParams.set('actualCode', code);
+
+  if (mode === 'reg') {
+    url.searchParams.set('view', 'app');
+    url.searchParams.set('tab', 'reg');
+    if (shipDate) url.searchParams.set('shipDate', shipDate);
+    if (caseId) url.searchParams.set('caseId', caseId);
+    if (caseName) url.searchParams.set('caseName', caseName);
+    url.searchParams.set('scannedCode', code);
+  } else {
+    url.searchParams.set('view', 'quick');
+    url.searchParams.set('logId', logId);
+    if (shipDate) url.searchParams.set('shipDate', shipDate);
+    url.searchParams.set('actualCode', code);
+  }
   location.href = url.toString();
 }
 
