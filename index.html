@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>伝票バーコードスキャナ</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f5f3ee;
+      color: #222;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .box {
+      max-width: 520px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+    .info {
+      background: #f0fdf4;
+      border: 1.5px solid #22c55e;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    #reader {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #000;
+    }
+    .msg {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #444;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div id="info" class="info">カメラを起動しています...</div>
+    <div id="reader"></div>
+    <div id="msg" class="msg"></div>
+  </div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const gasUrl = params.get('gasUrl') || '';
+const logId = params.get('logId') || '';
+const shipDate = params.get('shipDate') || '';
+
+document.getElementById('info').innerHTML =
+  `<strong>対象ID：</strong>${logId || '未指定'}<br>` +
+  `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
+  `実物伝票のバーコードをカメラにかざしてください。`;
+
+let scanner = null;
+let scanned = false;
+
+async function initScanner() {
+  if (!gasUrl || !logId) {
+    document.getElementById('msg').textContent = '起動元URLまたは対象IDが不足しています。';
+    return;
+  }
+  try {
+    scanner = new Html5Qrcode('reader', {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.ITF,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.QR_CODE
+      ],
+      verbose: false
+    });
+
+    await scanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 280, height: 120 } },
+      async (decodedText) => {
+        if (scanned) return;
+        const code = String(decodedText || '').trim();
+        if (!code) return;
+        scanned = true;
+        document.getElementById('msg').textContent = `読取完了：${code}\n照合画面へ移動中...`;
+        try { await scanner.stop(); } catch (e) {}
+
+        const url = new URL(gasUrl);
+        url.searchParams.set('view', 'quick');
+        url.searchParams.set('logId', logId);
+        if (shipDate) url.searchParams.set('shipDate', shipDate);
+        url.searchParams.set('actualCode', code);
+        location.href = url.toString();
+      },
+      () => {}
+    );
+  } catch (err) {
+    document.getElementById('msg').textContent =
+      'カメラを起動できませんでした：' + (err && (err.name || err.message) ? `${err.name} ${err.message}` : String(err));
+  }
+}
+
+initScanner();
+</script>
+</body>
+</html>
