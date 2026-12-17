@@ -36,6 +36,18 @@
       overflow: hidden;
       background: #000;
     }
+    .btn-snap {
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1.5px solid #0284c7;
+      background: #e0f2fe;
+      color: #0c4a6e;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
     .msg {
       margin-top: 12px;
       font-size: 13px;
@@ -49,6 +61,7 @@
   <div class="box">
     <div id="info" class="info">カメラを起動しています...</div>
     <div id="reader"></div>
+    <button type="button" class="btn-snap" onclick="scanCurrentFrame()">📸 今映っている画面で読み取る</button>
     <div id="msg" class="msg">スキャン待機中...</div>
   </div>
 
@@ -93,8 +106,8 @@ async function handleDetected(rawText) {
     if (scanner) await scanner.stop();
   } catch (e) {}
 
-  if (!gasUrl || (mode !== 'reg' && !logId)) {
-    msgEl.textContent = `読取完了：${code}\n（遷移に必要なパラメータが不足しています）`;
+  if (!gasUrl) {
+    msgEl.textContent = `読取完了：${code}\n（gasUrl が未指定のため遷移しません）`;
     return;
   }
 
@@ -108,37 +121,91 @@ async function handleDetected(rawText) {
     url.searchParams.set('scannedCode', code);
   } else {
     url.searchParams.set('view', 'quick');
-    url.searchParams.set('logId', logId);
+    if (logId) url.searchParams.set('logId', logId);
     if (shipDate) url.searchParams.set('shipDate', shipDate);
     url.searchParams.set('actualCode', code);
   }
   location.href = url.toString();
 }
 
-function startNativeDetectorLoop() {
-  if (!('BarcodeDetector' in window)) {
-    msgEl.textContent = 'スキャン待機中（Html5Qrcodeモード）...';
-    return;
-  }
+function createDetector() {
+  if (!('BarcodeDetector' in window)) return null;
   try {
-    detector = new BarcodeDetector({
+    return new BarcodeDetector({
       formats: ['code_128', 'code_39', 'codabar', 'itf', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code']
     });
-    msgEl.textContent = 'スキャン待機中（BarcodeDetector + Html5Qrcode）...';
-    detectTimer = setInterval(async () => {
-      if (scanned || !detector) return;
-      const video = document.querySelector('#reader video');
-      if (!video || video.readyState < 2) return;
-      try {
-        const codes = await detector.detect(video);
-        if (codes && codes.length > 0 && codes[0].rawValue) {
-          await handleDetected(codes[0].rawValue);
-        }
-      } catch (e) {}
-    }, 250);
-  } catch (err) {
-    msgEl.textContent = 'スキャン待機中（Html5Qrcodeモード）...';
+  } catch (e) {
+    return null;
   }
+}
+
+function captureVideoCanvas() {
+  const video = document.querySelector('#reader video');
+  if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function scanCurrentFrame() {
+  if (scanned) return;
+  const canvas = captureVideoCanvas();
+  if (!canvas) {
+    msgEl.textContent = 'カメラ映像がまだ準備できていません。';
+    return;
+  }
+  msgEl.textContent = `フレーム解析中 (${canvas.width}x${canvas.height})...`;
+
+  const det = detector || createDetector();
+  if (det) {
+    try {
+      const codes = await det.detect(canvas);
+      if (codes && codes.length > 0 && codes[0].rawValue) {
+        await handleDetected(codes[0].rawValue);
+        return;
+      }
+    } catch (e) {}
+  }
+
+  if (scanner && typeof scanner.scanFile === 'function') {
+    canvas.toBlob(async (blob) => {
+      if (!blob || scanned) return;
+      const file = new File([blob], 'frame.jpg', { type: 'image/jpeg' });
+      try {
+        const txt = await scanner.scanFile(file, false);
+        await handleDetected(txt);
+      } catch (err) {
+        if (!scanned) {
+          msgEl.textContent = 'このフレームでは検出できませんでした。バーコードを枠内に大きく映してもう一度押してください。';
+        }
+      }
+    }, 'image/jpeg', 0.92);
+  } else {
+    msgEl.textContent = 'このフレームでは検出できませんでした。';
+  }
+}
+
+function startNativeDetectorLoop() {
+  detector = createDetector();
+  if (!detector) {
+    msgEl.textContent = 'スキャン待機中（Html5Qrcode / 手動読取ボタン対応）...';
+    return;
+  }
+  msgEl.textContent = 'スキャン待機中（BarcodeDetector + Html5Qrcode）...';
+  detectTimer = setInterval(async () => {
+    if (scanned || !detector) return;
+    const video = document.querySelector('#reader video');
+    if (!video || video.readyState < 2) return;
+    try {
+      const codes = await detector.detect(video);
+      if (codes && codes.length > 0 && codes[0].rawValue) {
+        await handleDetected(codes[0].rawValue);
+      }
+    } catch (e) {}
+  }, 250);
 }
 
 async function initScanner() {
