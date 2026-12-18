@@ -213,8 +213,18 @@ function startNativeDetectorLoop() {
 }
 
 async function initScanner() {
+  const infoEl = document.getElementById('info');
   try {
-    scanner = new Html5Qrcode('reader', { verbose: false });
+    const config = {
+      verbose: false,
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.ITF
+      ]
+    };
+    scanner = new Html5Qrcode('reader', config);
     await scanner.start(
       { facingMode: 'environment' },
       {
@@ -230,10 +240,20 @@ async function initScanner() {
       },
       () => {}
     );
+    if (infoEl) {
+      infoEl.innerHTML =
+        (mode === 'reg'
+          ? `<strong>登録案件：</strong>${caseName || '未指定'}<br><strong>発送日：</strong>${shipDate || '未指定'}<br>`
+          : `<strong>対象ID：</strong>${logId || '未指定'}<br><strong>発送日：</strong>${shipDate || '未指定'}<br>`) +
+        `カメラ起動中：実物伝票のバーコードをカメラにかざしてください。`;
+    }
     startNativeDetectorLoop();
   } catch (err) {
-    msgEl.textContent =
-      'カメラを起動できませんでした：' + (err && (err.name || err.message) ? `${err.name} ${err.message}` : String(err));
+    const errText = err && (err.name || err.message) ? `${err.name} ${err.message}` : String(err);
+    if (infoEl) {
+      infoEl.innerHTML = `<strong>カメラ起動エラー：</strong>${errText}<br>ブラウザのカメラ権限を許可するか、「📸 今映っている画面で読み取る」をお試しください。`;
+    }
+    msgEl.textContent = 'カメラを起動できませんでした：' + errText;
   }
 }
 
