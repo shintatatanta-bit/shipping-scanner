@@ -73,14 +73,18 @@ const logId = params.get('logId') || '';
 const shipDate = params.get('shipDate') || '';
 const caseId = params.get('caseId') || '';
 const caseName = params.get('caseName') || '';
+const expectedCode = params.get('expectedCode') || '';
 const msgEl = document.getElementById('msg');
 
 if (mode === 'reg') {
-  document.getElementById('info').innerHTML =
-    `<strong>登録案件：</strong>${caseName || '未指定'}<br>` +
-    `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
-    `実物伝票のバーコードをカメラにかざしてください。`;
-} else {
+    url.searchParams.set('view', 'app');
+    url.searchParams.set('tab', 'reg');
+    if (shipDate) url.searchParams.set('shipDate', shipDate);
+    if (caseId) url.searchParams.set('caseId', caseId);
+    if (caseName) url.searchParams.set('caseName', caseName);
+    if (expectedCode) url.searchParams.set('expectedCode', expectedCode);
+    url.searchParams.set('scannedCode', code);
+  } else {
   document.getElementById('info').innerHTML =
     `<strong>対象ID：</strong>${logId || '未指定'}<br>` +
     `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
