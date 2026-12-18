@@ -37,19 +37,6 @@
       overflow: hidden;
       background: #000;
     }
-    .btn-snap {
-      width: 100%;
-      min-height: 68px;
-      margin-top: 16px;
-      padding: 16px;
-      border-radius: 12px;
-      border: 2px solid #0284c7;
-      background: #e0f2fe;
-      color: #0c4a6e;
-      font-size: 20px;
-      font-weight: bold;
-      cursor: pointer;
-    }
     .msg {
       margin-top: 16px;
       font-size: 17px;
@@ -143,59 +130,10 @@ function createDetector() {
   }
 }
 
-function captureVideoCanvas() {
-  const video = document.querySelector('#reader video');
-  if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-async function scanCurrentFrame() {
-  if (scanned) return;
-  const canvas = captureVideoCanvas();
-  if (!canvas) {
-    msgEl.textContent = 'カメラ映像がまだ準備できていません。';
-    return;
-  }
-  msgEl.textContent = `フレーム解析中 (${canvas.width}x${canvas.height})...`;
-
-  const det = detector || createDetector();
-  if (det) {
-    try {
-      const codes = await det.detect(canvas);
-      if (codes && codes.length > 0 && codes[0].rawValue) {
-        await handleDetected(codes[0].rawValue);
-        return;
-      }
-    } catch (e) {}
-  }
-
-  if (scanner && typeof scanner.scanFile === 'function') {
-    canvas.toBlob(async (blob) => {
-      if (!blob || scanned) return;
-      const file = new File([blob], 'frame.jpg', { type: 'image/jpeg' });
-      try {
-        const txt = await scanner.scanFile(file, false);
-        await handleDetected(txt);
-      } catch (err) {
-        if (!scanned) {
-          msgEl.textContent = 'このフレームでは検出できませんでした。バーコードを枠内に大きく映してもう一度押してください。';
-        }
-      }
-    }, 'image/jpeg', 0.92);
-  } else {
-    msgEl.textContent = 'このフレームでは検出できませんでした。';
-  }
-}
-
 function startNativeDetectorLoop() {
   detector = createDetector();
   if (!detector) {
-    msgEl.textContent = 'スキャン待機中（Html5Qrcode / 手動読取ボタン対応）...';
+    msgEl.textContent = 'スキャン待機中（Html5Qrcode）...';
     return;
   }
   msgEl.textContent = 'スキャン待機中（BarcodeDetector + Html5Qrcode）...';
@@ -251,7 +189,7 @@ async function initScanner() {
   } catch (err) {
     const errText = err && (err.name || err.message) ? `${err.name} ${err.message}` : String(err);
     if (infoEl) {
-      infoEl.innerHTML = `<strong>カメラ起動エラー：</strong>${errText}<br>ブラウザのカメラ権限を許可するか、「📸 今映っている画面で読み取る」をお試しください。`;
+      infoEl.innerHTML = `<strong>カメラ起動エラー：</strong>${errText}<br>ブラウザのカメラ権限を許可して再読み込みしてください。`;
     }
     msgEl.textContent = 'カメラを起動できませんでした：' + errText;
   }
