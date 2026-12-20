@@ -12,24 +12,83 @@
       padding: 0;
       width: 100%;
       background: #f5f3ee;
-      color: #222;
+      color: #1e293b;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
-    .box {
-      width: 100%;
-      min-height: 100vh;
-      margin: 0;
-      background: #fff;
-      padding: 16px;
+    .wrap {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 20px 16px 36px;
     }
-    .info {
-      background: #f0fdf4;
+    .card {
+      background: #fff;
       border: 2px solid #22c55e;
-      border-radius: 12px;
-      padding: 16px;
-      margin-bottom: 16px;
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
       font-size: 18px;
-      line-height: 1.6;
+      line-height: 1.65;
+    }
+    .card.warn {
+      background: #fffbeb;
+      border-color: #f59e0b;
+    }
+    .card.error {
+      background: #fef2f2;
+      border-color: #ef4444;
+    }
+    .card-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .card-row:last-child { margin-bottom: 0; }
+    .card-label {
+      flex-shrink: 0;
+      font-weight: 700;
+      color: #14532d;
+    }
+    .card-val {
+      word-break: break-all;
+      font-weight: 600;
+    }
+    .status-card {
+      background: #dcfce7;
+      border: 2px solid #22c55e;
+      border-radius: 16px;
+      padding: 24px 18px;
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .status-card.scanning {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      padding: 12px;
+    }
+    .status-card.error {
+      background: #fee2e2;
+      border-color: #ef4444;
+    }
+    .status-title {
+      font-size: 28px;
+      font-weight: 800;
+      color: #166534;
+      margin-bottom: 10px;
+      letter-spacing: 0.04em;
+    }
+    .status-card.error .status-title {
+      color: #991b1b;
+      font-size: 22px;
+    }
+    .status-sub {
+      font-size: 18px;
+      line-height: 1.55;
+      color: #14532d;
+      word-break: break-all;
+    }
+    .status-card.error .status-sub {
+      color: #7f1d1d;
+      font-size: 16px;
     }
     #reader {
       width: 100%;
@@ -37,21 +96,30 @@
       overflow: hidden;
       background: #000;
     }
-    .msg {
-      margin-top: 16px;
-      font-size: 17px;
-      line-height: 1.5;
-      color: #333;
-      white-space: pre-wrap;
-      word-break: break-all;
+    .btn-back {
+      display: block;
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1.5px solid #1f5c48;
+      background: #fff;
+      color: #1f5c48;
+      font-size: 16px;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
     }
   </style>
 </head>
 <body>
-  <div class="box">
-    <div id="info" class="info">カメラを起動しています...</div>
-    <div id="reader"></div>
-    <div id="msg" class="msg">スキャン待機中...</div>
+  <div class="wrap">
+    <div id="infoCard" class="card"></div>
+    <div id="statusCard" class="status-card scanning">
+      <div id="reader"></div>
+      <div id="statusSub" class="status-sub" style="margin-top:10px; font-size:15px; color:#475569;">カメラを起動しています...</div>
+    </div>
+    <a id="backLink" class="btn-back" href="#" style="display:none;">アプリへ戻る</a>
   </div>
 
 <script>
@@ -63,18 +131,67 @@ const shipDate = params.get('shipDate') || '';
 const caseId = params.get('caseId') || '';
 const caseName = params.get('caseName') || '';
 const expectedCode = params.get('expectedCode') || '';
-const msgEl = document.getElementById('msg');
 
-if (mode === 'reg') {
-  document.getElementById('info').innerHTML =
-    `<strong>登録案件：</strong>${caseName || '未指定'}<br>` +
-    `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
-    `実物伝票のバーコードをカメラにかざしてください。`;
-} else {
-  document.getElementById('info').innerHTML =
-    `<strong>対象ID：</strong>${logId || '未指定'}<br>` +
-    `<strong>発送日：</strong>${shipDate || '未指定'}<br>` +
-    `実物伝票のバーコードをカメラにかざしてください。`;
+const infoCard = document.getElementById('infoCard');
+const statusCard = document.getElementById('statusCard');
+const readerEl = document.getElementById('reader');
+const statusSub = document.getElementById('statusSub');
+const backLink = document.getElementById('backLink');
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function buildReturnUrl(scannedCode) {
+  if (!gasUrl) return '';
+  const url = new URL(gasUrl);
+  if (mode === 'reg') {
+    url.searchParams.set('view', 'app');
+    url.searchParams.set('tab', 'reg');
+    if (shipDate) url.searchParams.set('shipDate', shipDate);
+    if (caseId) url.searchParams.set('caseId', caseId);
+    if (caseName) url.searchParams.set('caseName', caseName);
+    if (expectedCode) url.searchParams.set('expectedCode', expectedCode);
+    if (scannedCode) url.searchParams.set('scannedCode', scannedCode);
+  } else {
+    url.searchParams.set('view', 'quick');
+    if (logId) url.searchParams.set('logId', logId);
+    if (shipDate) url.searchParams.set('shipDate', shipDate);
+    if (scannedCode) url.searchParams.set('actualCode', scannedCode);
+  }
+  return url.toString();
+}
+
+function renderInfoCard() {
+  const rows = [];
+  if (mode === 'reg') {
+    rows.push(['対象案件：', caseName || '未指定']);
+    rows.push(['発送日：', shipDate || '未指定']);
+    if (expectedCode) rows.push(['入力番号：', expectedCode]);
+  } else {
+    rows.push(['対象ID：', logId || '未指定']);
+    rows.push(['発送日：', shipDate || '未指定']);
+  }
+  infoCard.innerHTML = rows.map(([k, v]) =>
+    `<div class="card-row"><span class="card-label">${escapeHtml(k)}</span><span class="card-val">${escapeHtml(v)}</span></div>`
+  ).join('');
+}
+
+function showResultCard(title, subText, isError) {
+  readerEl.style.display = 'none';
+  statusCard.className = 'status-card' + (isError ? ' error' : '');
+  statusCard.innerHTML =
+    `<div class="status-title">${escapeHtml(title)}</div>` +
+    `<div class="status-sub">${escapeHtml(subText)}</div>`;
+}
+
+renderInfoCard();
+const fallbackReturnUrl = buildReturnUrl('');
+if (fallbackReturnUrl) {
+  backLink.href = fallbackReturnUrl;
+  backLink.style.display = 'block';
 }
 
 let scanner = null;
@@ -91,32 +208,30 @@ async function handleDetected(rawText) {
     clearInterval(detectTimer);
     detectTimer = null;
   }
-  msgEl.textContent = `読取完了：${code}\n移動中...`;
   try {
     if (scanner) await scanner.stop();
   } catch (e) {}
 
-  if (!gasUrl) {
-    msgEl.textContent = `読取完了：${code}\n（gasUrl が未指定のため遷移しません）`;
+  const targetUrl = buildReturnUrl(code);
+  if (mode === 'reg') {
+    showResultCard('読取OK！', `番号：${code}\nアプリへ戻ります...`, false);
+  } else {
+    showResultCard('照合OK！', `番号：${code}\n更新中...`, false);
+  }
+
+  if (!targetUrl) {
+    statusCard.className = 'status-card error';
+    statusCard.innerHTML =
+      `<div class="status-title">遷移先なし</div>` +
+      `<div class="status-sub">番号：${escapeHtml(code)}</div>`;
     return;
   }
 
-  const url = new URL(gasUrl);
-  if (mode === 'reg') {
-    url.searchParams.set('view', 'app');
-    url.searchParams.set('tab', 'reg');
-    if (shipDate) url.searchParams.set('shipDate', shipDate);
-    if (caseId) url.searchParams.set('caseId', caseId);
-    if (caseName) url.searchParams.set('caseName', caseName);
-    if (expectedCode) url.searchParams.set('expectedCode', expectedCode);
-    url.searchParams.set('scannedCode', code);
-  } else {
-    url.searchParams.set('view', 'quick');
-    if (logId) url.searchParams.set('logId', logId);
-    if (shipDate) url.searchParams.set('shipDate', shipDate);
-    url.searchParams.set('actualCode', code);
-  }
-  location.href = url.toString();
+  backLink.href = targetUrl;
+  backLink.style.display = 'block';
+  setTimeout(() => {
+    location.href = targetUrl;
+  }, 450);
 }
 
 function createDetector() {
@@ -132,11 +247,7 @@ function createDetector() {
 
 function startNativeDetectorLoop() {
   detector = createDetector();
-  if (!detector) {
-    msgEl.textContent = 'スキャン待機中（Html5Qrcode）...';
-    return;
-  }
-  msgEl.textContent = 'スキャン待機中（BarcodeDetector + Html5Qrcode）...';
+  if (!detector) return;
   detectTimer = setInterval(async () => {
     if (scanned || !detector) return;
     const video = document.querySelector('#reader video');
@@ -151,7 +262,6 @@ function startNativeDetectorLoop() {
 }
 
 async function initScanner() {
-  const infoEl = document.getElementById('info');
   try {
     const config = {
       verbose: false,
@@ -167,31 +277,20 @@ async function initScanner() {
       { facingMode: 'environment' },
       {
         fps: 15,
-        qrbox: (viewfinderWidth, viewfinderHeight) => {
-          const w = Math.floor(viewfinderWidth * 0.88);
-          const h = Math.max(120, Math.floor(viewfinderHeight * 0.35));
-          return { width: w, height: h };
-        }
+        qrbox: (viewfinderWidth, viewfinderHeight) => ({
+          width: Math.floor(viewfinderWidth * 0.88),
+          height: Math.max(120, Math.floor(viewfinderHeight * 0.35))
+        })
       },
-      (decodedText) => {
-        handleDetected(decodedText);
-      },
+      decodedText => handleDetected(decodedText),
       () => {}
     );
-    if (infoEl) {
-      infoEl.innerHTML =
-        (mode === 'reg'
-          ? `<strong>登録案件：</strong>${caseName || '未指定'}<br><strong>発送日：</strong>${shipDate || '未指定'}<br>`
-          : `<strong>対象ID：</strong>${logId || '未指定'}<br><strong>発送日：</strong>${shipDate || '未指定'}<br>`) +
-        `カメラ起動中：実物伝票のバーコードをカメラにかざしてください。`;
-    }
+    statusSub.textContent = '実物伝票のバーコードをかざしてください';
     startNativeDetectorLoop();
   } catch (err) {
     const errText = err && (err.name || err.message) ? `${err.name} ${err.message}` : String(err);
-    if (infoEl) {
-      infoEl.innerHTML = `<strong>カメラ起動エラー：</strong>${errText}<br>ブラウザのカメラ権限を許可して再読み込みしてください。`;
-    }
-    msgEl.textContent = 'カメラを起動できませんでした：' + errText;
+    infoCard.className = 'card error';
+    showResultCard('カメラ起動エラー', `${errText}\nブラウザのカメラ権限を確認してください`, true);
   }
 }
 
