@@ -110,13 +110,58 @@
       text-decoration: none;
       cursor: pointer;
     }
+
+    .scan-guide-banner {
+      background: #fffbeb;
+      border: 2px solid #f59e0b;
+      border-radius: 14px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: #78350f;
+      text-align: center;
+    }
+    .scan-guide-sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #92400e;
+    }
+    .reader-wrap {
+      position: relative;
+    }
+    .reader-top-hint {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      z-index: 2;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.72);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div id="infoCard" class="card"></div>
+    <div id="scanGuideBanner" class="scan-guide-banner">
+      ↑ バーコードは画面外の上に置き、カメラを下から動かして上側で読んでください
+      <span class="scan-guide-sub">ピントが合いやすいコツ：少し離してからゆっくり上へスライド</span>
+    </div>
     <div id="statusCard" class="status-card scanning">
-      <div id="reader"></div>
+      <div class="reader-wrap">
+        <div id="readerTopHint" class="reader-top-hint">▲ 上側エリアで読取</div>
+        <div id="reader"></div>
+      </div>
       <div id="statusSub" class="status-sub" style="margin-top:10px; font-size:15px; color:#475569;">カメラを起動しています...</div>
     </div>
     <a id="backLink" class="btn-back" href="#" style="display:none;">アプリへ戻る</a>
@@ -180,6 +225,8 @@ function renderInfoCard() {
 }
 
 function showResultCard(title, subText, isError) {
+  const guideEl = document.getElementById('scanGuideBanner');
+  if (guideEl) guideEl.style.display = 'none';
   readerEl.style.display = 'none';
   statusCard.className = 'status-card' + (isError ? ' error' : '');
   statusCard.innerHTML =
